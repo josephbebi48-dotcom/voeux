@@ -30,6 +30,10 @@ export async function exportPng(node, filename) {
   saveDataUrl(dataUrl, filename)
 }
 
+export async function renderPngDataUrl(node) {
+  return renderPng(node)
+}
+
 export async function exportPdf(node, filename) {
   const dataUrl = await renderPng(node)
   const { jsPDF } = await import('jspdf')

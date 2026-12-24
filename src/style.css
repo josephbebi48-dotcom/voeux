@@ -801,6 +801,22 @@ h1, h2, p { margin-top: 0; }
   color: var(--ink);
   font-size: .8rem;
 }
+.share-tip {
+  margin: 12px 0 10px;
+  font-size: .84rem;
+  line-height: 1.55;
+  text-align: left;
+  opacity: .92;
+}
+.share-status {
+  width: 100%;
+  border: 0;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 1rem;
+  background: linear-gradient(135deg, #25d366, #128c7e);
+}
+.share-status:disabled { opacity: .65; cursor: wait; }
 
 /* ---------- Carte de vœux (3 modèles) ---------- */
 .studio { display: flex; flex-direction: column; gap: 10px; }

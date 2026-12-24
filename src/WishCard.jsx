@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { exportPng, exportPdf } from './exportCard.js'
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react'
+import { exportPng, exportPdf, renderPngDataUrl } from './exportCard.js'
 
 export const TEMPLATES = [
   { id: 'nuit', label: 'Nuit étoilée' },
@@ -72,10 +72,18 @@ export function TemplatePicker({ value, onChange }) {
 }
 
 // Carte visible + choix du modèle + boutons PNG/PDF + copie hors écran dédiée à l'export
-export default function CardStudio({ wish, template, onTemplateChange, reveal = false }) {
+const CardStudio = forwardRef(function CardStudio({ wish, template, onTemplateChange, reveal = false }, ref) {
   const nodeRef = useRef(null)
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
+
+  useImperativeHandle(ref, () => ({
+    async renderPng() {
+      const node = nodeRef.current
+      if (!node) throw new Error('no node')
+      return renderPngDataUrl(node)
+    },
+  }))
 
   async function download(kind) {
     if (busy) return
@@ -127,4 +135,6 @@ export default function CardStudio({ wish, template, onTemplateChange, reveal = 
       </div>
     </div>
   )
-}
+})
+
+export default CardStudio

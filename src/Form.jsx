@@ -26,10 +26,13 @@ export default function Form({ initial, onHome, music }) {
   const [busy, setBusy] = useState(false)
   const [shaking, setShaking] = useState(false)
   const [photoBusy, setPhotoBusy] = useState(false)
+  const [statusBusy, setStatusBusy] = useState(false)
+  const [statusError, setStatusError] = useState('')
 
   const lastSnow = useRef(0)
   const shakeTimer = useRef()
   const mounted = useRef(false)
+  const studioRef = useRef(null)
 
   useEffect(() => {
     return () => clearTimeout(shakeTimer.current)
@@ -171,7 +174,41 @@ export default function Form({ initial, onHome, music }) {
     setLink('')
     setSent(false)
     setError('')
+    setStatusError('')
     if (!reduced()) burst('neige')
+  }
+
+  async function postStatus() {
+    if (statusBusy || !link) return
+    setStatusBusy(true)
+    setStatusError('')
+    try {
+      const dataUrl = await studioRef.current?.renderPng()
+      if (!dataUrl) throw new Error('no-card')
+      const blob = await (await fetch(dataUrl)).blob()
+      const file = new File([blob], 'voeu.png', { type: 'image/png' })
+      const shareData = { files: [file], title: 'Mon vœu', text: `J’ai un vœu pour toi : ${link}` }
+      if (navigator.canShare?.(shareData) && typeof navigator.share === 'function') {
+        await navigator.share(shareData)
+        return
+      }
+      const a = document.createElement('a')
+      a.href = dataUrl
+      a.download = 'voeu.png'
+      a.rel = 'noopener'
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.location.href = 'https://wa.me/status'
+    } catch (err) {
+      if (err?.name === 'AbortError') return
+      console.error('Publication sur le statut WhatsApp impossible :', err)
+      setStatusError(
+        'Impossible de préparer la carte pour le statut. Téléchargez d’abord la carte puis publiez-la sur votre statut WhatsApp ou votre story Instagram.',
+      )
+    } finally {
+      setStatusBusy(false)
+    }
   }
 
   return (
@@ -189,7 +226,12 @@ export default function Form({ initial, onHome, music }) {
             <h1 className="form-title">Votre vœu est prêt !</h1>
             <p className="form-sub">Partagez-le sur WhatsApp ou téléchargez votre carte.</p>
 
-            <CardStudio wish={form} template={form.modele} onTemplateChange={v => setForm(f => ({ ...f, modele: v }))} />
+            <CardStudio
+              ref={studioRef}
+              wish={form}
+              template={form.modele}
+              onTemplateChange={v => setForm(f => ({ ...f, modele: v }))}
+            />
 
             <div className="share-box">
               <a
@@ -202,6 +244,20 @@ export default function Form({ initial, onHome, music }) {
               </a>
               <input readOnly value={link} onFocus={e => e.target.select()} aria-label="Lien du vœu" />
             </div>
+
+            <p className="share-tip">
+              Partagez ce lien depuis vos contacts WhatsApp avec la personne à qui vous souhaitez adresser vos vœux.
+              Vous pouvez aussi télécharger la carte et la publier sur votre statut WhatsApp ou votre story Instagram.
+              Pour publier sur votre statut WhatsApp, utilisez le bouton ci-dessous.
+            </p>
+            <button type="button" className="share share-status" onClick={postStatus} disabled={statusBusy}>
+              {statusBusy ? 'Préparation de la carte…' : 'Poster dans mon statut WhatsApp'}
+            </button>
+            {statusError && (
+              <p className="dl-err" role="alert">
+                {statusError}
+              </p>
+            )}
 
             <div className="btn-row">
               <button type="button" className="btn btn-ghost grow" onClick={reset}>
