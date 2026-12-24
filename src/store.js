@@ -119,29 +119,30 @@ export async function saveWish(wish) {
 
   const photo_paths = await uploadPhotos(sb, session.user?.id || 'anonyme', wish.photos)
 
-  const row = {
-    recipient: (wish.pour ?? wish.recipient ?? '').trim(),
-    message: (wish.texte ?? wish.message ?? '').trim(),
-    animation: wish.anim ?? wish.animation ?? 'neige',
-    prenom: (wish.prenom ?? '').trim(),
-    nom: (wish.nom ?? '').trim(),
-    postnom: (wish.postnom ?? '').trim(),
-    modele: wish.modele ?? 'nuit',
-    photo_paths,
-    open_at: wish.open_at ?? null,
-  }
-
-  const { data, error } = await sb.from('wishes').insert(row).select('share_token').single()
+  // L'insertion passe par une fonction RPC "security definer" : la table wishes
+  // n'accorde ni SELECT ni le droit d'écrire share_token au rôle authenticated.
+  const { data: token, error } = await sb.rpc('create_wish', {
+    p_recipient: (wish.pour ?? wish.recipient ?? '').trim(),
+    p_message: (wish.texte ?? wish.message ?? '').trim(),
+    p_animation: wish.anim ?? wish.animation ?? 'neige',
+    p_prenom: (wish.prenom ?? '').trim(),
+    p_nom: (wish.nom ?? '').trim(),
+    p_postnom: (wish.postnom ?? '').trim(),
+    p_photo_paths: photo_paths,
+  })
   if (error) {
-    console.error('Supabase from("wishes").insert :', error)
+    console.error('Supabase rpc("create_wish") :', error)
+    if (error.code === 'PGRST202') {
+      throw new Error('Service d’enregistrement non installé (fonction create_wish manquante dans Supabase).')
+    }
     throw new Error('Enregistrement du vœu impossible. Vérifiez votre connexion.')
   }
-  if (!data?.share_token) {
-    console.error('Supabase from("wishes").insert : share_token absent de la réponse', data)
+  if (!token || typeof token !== 'string') {
+    console.error('Supabase rpc("create_wish") : share_token absent de la réponse', token)
     throw new Error('Enregistrement du vœu impossible (lien non généré).')
   }
 
-  return `${baseUrl()}#v=${encodeURIComponent(data.share_token)}`
+  return `${baseUrl()}#v=${encodeURIComponent(token)}`
 }
 
 // ---------------------------------------------------------------------------
