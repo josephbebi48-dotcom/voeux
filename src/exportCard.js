@@ -55,27 +55,3 @@ export async function exportPng(node, filename) {
   const dataUrl = await renderPng(node)
   saveBlob(dataUrlToBlob(dataUrl), filename)
 }
-
-export async function exportPdf(node, filename) {
-  const dataUrl = await renderPng(node)
-  const { jsPDF } = await import('jspdf')
-  const w = node.offsetWidth || 720
-  const h = node.offsetHeight || 1000
-
-  // Page PDF unique calée sur les proportions de la carte : tout le message tient, même long
-  const pageW = 595.28
-  const pageH = Math.max(pageW * 0.5, pageW * (h / w))
-  const pdf = new jsPDF({
-    orientation: 'portrait',
-    unit: 'pt',
-    format: [pageW, pageH],
-    compress: true,
-  })
-  const pw = pdf.internal.pageSize.getWidth()
-  const ph = pdf.internal.pageSize.getHeight()
-  const scale = Math.min(pw / w, ph / h)
-  const iw = w * scale
-  const ih = h * scale
-  pdf.addImage(dataUrl, 'PNG', (pw - iw) / 2, (ph - ih) / 2, iw, ih, undefined, 'FAST')
-  saveBlob(pdf.output('blob'), filename)
-}

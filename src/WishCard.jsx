@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { exportPng, exportPdf } from './exportCard.js'
+import { exportPng } from './exportCard.js'
 
 export const TEMPLATES = [
   { id: 'nuit', label: 'Nuit étoilée' },
@@ -77,20 +77,19 @@ export default function CardStudio({ wish, template, onTemplateChange, reveal = 
   const [busy, setBusy] = useState('')
   const [err, setErr] = useState('')
 
-  async function download(kind) {
+  async function download() {
     if (busy) return
-    setBusy(kind)
+    setBusy(true)
     setErr('')
     try {
       const node = nodeRef.current
       if (!node) throw new Error('no node')
       const base = `voeu-${slug(wish.recipient || wish.pour || wish.prenom || 'carte')}`
-      if (kind === 'png') await exportPng(node, `${base}.png`)
-      else await exportPdf(node, `${base}.pdf`)
+      await exportPng(node, `${base}.png`)
     } catch {
       setErr('Téléchargement impossible sur cet appareil. Réessayez ou faites une capture d’écran.')
     } finally {
-      setBusy('')
+      setBusy(false)
     }
   }
 
@@ -106,11 +105,8 @@ export default function CardStudio({ wish, template, onTemplateChange, reveal = 
       )}
 
       <div className="dl-row">
-        <button type="button" className="btn btn-dl" onClick={() => download('png')} disabled={!!busy}>
-          {busy === 'png' ? 'Création de l’image…' : 'Télécharger en image (PNG)'}
-        </button>
-        <button type="button" className="btn btn-dl" onClick={() => download('pdf')} disabled={!!busy}>
-          {busy === 'pdf' ? 'Création du PDF…' : 'Télécharger en PDF'}
+        <button type="button" className="btn btn-dl" onClick={download} disabled={busy}>
+          {busy ? 'Création de l’image…' : 'Télécharger en image (PNG)'}
         </button>
       </div>
       {err && (

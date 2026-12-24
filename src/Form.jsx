@@ -212,8 +212,8 @@ export default function Form({ initial, onHome, music }) {
 
             <p className="share-tip">
               Partagez ce lien depuis vos contacts WhatsApp avec la personne à qui vous souhaitez adresser vos vœux.
-              Vous pouvez aussi télécharger la carte de vœu en PDF puis la publier sur votre statut WhatsApp ou votre
-              story Instagram.
+              Vous pouvez aussi télécharger la carte de vœu en image (PNG) puis la publier sur votre statut WhatsApp ou
+              votre story Instagram.
             </p>
 
             <div className="btn-row">
