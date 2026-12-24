@@ -121,19 +121,7 @@ export async function saveWish(wish) {
 
   // L'insertion passe par une fonction RPC "security definer" : la table wishes
   // n'accorde ni SELECT ni le droit d'écrire share_token au rôle authenticated.
-  // Une réponse passe par send_reply, qui refuse de répondre à une réponse.
-  const replyTo = wish.reply_to || null
-  const wantsReply = wish.is_reply === true || Boolean(replyTo)
-
-  if (wantsReply && !replyTo) {
-    if (!isSupabaseConfigured) {
-      // Mode local : pas d'identifiant serveur, on garde le lien autonome.
-    } else {
-      throw new Error('Impossible de répondre à ce vœu (identifiant du vœu reçu manquant).')
-    }
-  }
-
-  const params = {
+  const { data: token, error } = await sb.rpc('create_wish', {
     p_recipient: (wish.pour ?? wish.recipient ?? '').trim(),
     p_message: (wish.texte ?? wish.message ?? '').trim(),
     p_animation: wish.anim ?? wish.animation ?? 'neige',
@@ -141,29 +129,16 @@ export async function saveWish(wish) {
     p_nom: (wish.nom ?? '').trim(),
     p_postnom: (wish.postnom ?? '').trim(),
     p_photo_paths: photo_paths,
-  }
-
-  const isReplyCall = wantsReply && Boolean(replyTo)
-  const { data: token, error } = isReplyCall
-    ? await sb.rpc('send_reply', { p_reply_to: replyTo, ...params })
-    : await sb.rpc('create_wish', params)
-
+  })
   if (error) {
-    console.error(`Supabase rpc("${isReplyCall ? 'send_reply' : 'create_wish'}") :`, error)
+    console.error('Supabase rpc("create_wish") :', error)
     if (error.code === 'PGRST202') {
-      throw new Error(
-        isReplyCall
-          ? 'Service de réponse non installé (fonction send_reply manquante dans Supabase).'
-          : 'Service d’enregistrement non installé (fonction create_wish manquante dans Supabase).',
-      )
-    }
-    if (isReplyCall && /réponse à une réponse/i.test(error.message || '')) {
-      throw new Error('Impossible de répondre à une réponse.')
+      throw new Error('Service d’enregistrement non installé (fonction create_wish manquante dans Supabase).')
     }
     throw new Error('Enregistrement du vœu impossible. Vérifiez votre connexion.')
   }
   if (!token || typeof token !== 'string') {
-    console.error(`Supabase rpc("${isReplyCall ? 'send_reply' : 'create_wish'}") : share_token absent de la réponse`, token)
+    console.error('Supabase rpc("create_wish") : share_token absent de la réponse', token)
     throw new Error('Enregistrement du vœu impossible (lien non généré).')
   }
 

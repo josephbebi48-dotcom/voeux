@@ -112,14 +112,7 @@ export default function App() {
   }
 
   function reply() {
-    if (received?.is_reply) return
-    setSeed({
-      ...EMPTY,
-      pour: received?.recipient || received?.prenom || '',
-      modele: received?.modele || 'nuit',
-      reply_to: received?.id || null,
-      is_reply: true,
-    })
+    setSeed({ ...EMPTY, pour: received?.recipient || received?.prenom || '', modele: received?.modele || 'nuit' })
     history.replaceState(null, '', location.pathname)
     setReceived(null)
     setStage('envelope')
@@ -187,13 +180,9 @@ export default function App() {
               </strong>
             </p>
             <CardStudio wish={received} template={tpl} onTemplateChange={setTpl} reveal />
-            {received.is_reply ? (
-              <p className="reply-note">Ceci est la réponse à votre vœu</p>
-            ) : (
-              <button type="button" className="btn btn-primary reply" onClick={reply}>
-                Répondre avec un vœu
-              </button>
-            )}
+            <button type="button" className="btn btn-primary reply" onClick={reply}>
+              Répondre avec un vœu
+            </button>
             <Voice music={music} />
           </section>
         </main>

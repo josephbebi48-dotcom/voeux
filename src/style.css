@@ -1051,16 +1051,6 @@ h1, h2, p { margin-top: 0; }
 .from { margin: 0; text-align: center; font-size: .9rem; opacity: .92; }
 .from strong { color: var(--gold); }
 .reply { margin-top: 4px; }
-.reply-note {
-  margin: 4px 0 0;
-  padding: 12px 16px;
-  border-radius: 14px;
-  text-align: center;
-  font-weight: 700;
-  color: var(--gold);
-  background: rgba(255, 255, 255, .08);
-  border: 1px solid rgba(255, 209, 102, .35);
-}
 
 /* ---------- Voix ---------- */
 .voice {
