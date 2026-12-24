@@ -1,9 +1,10 @@
-// Mode local : le vœu (texte + photos compressées) voyage dans le lien #d=...
-// La nouvelle base Supabase n'accorde pas d'accès direct aux tables (tout passe par des RPC
-// et une session authentifiée) : l'intégration Supabase sera branchée ici avec le nouveau schéma.
-export const photosEnabled = false
+import { getSupabase, isSupabaseConfigured } from './lib/supabaseClient.js'
 
-// Limite de sécurité pour éviter des URL démesurées sur téléphone
+// Avec Supabase : les photos sont stockées dans le bucket public "wish-media".
+// Sans configuration Supabase : mode local de secours, tout voyage dans le lien #d=...
+export const photosEnabled = isSupabaseConfigured
+
+const BUCKET = 'wish-media'
 const LOCAL_LIMIT = 600_000
 
 function bytesToBase64(bytes) {
@@ -22,23 +23,171 @@ function base64ToBytes(value) {
   return out
 }
 
+function dataUrlToBlob(dataUrl) {
+  const match = /^data:([^;,]+)?(?:;base64)?,(.*)$/s.exec(dataUrl)
+  if (!match) throw new Error('photo-invalide')
+  const mime = match[1] || 'image/jpeg'
+  const body = match[2]
+  let bytes
+  if (dataUrl.includes(';base64,')) {
+    const s = atob(body)
+    bytes = new Uint8Array(s.length)
+    for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i)
+  } else {
+    bytes = new TextEncoder().encode(decodeURIComponent(body))
+  }
+  return new Blob([bytes], { type: mime })
+}
+
 const baseUrl = () => `${location.origin}${location.pathname}`
 
-export async function saveWish(wish) {
+// ---------------------------------------------------------------------------
+// Session anonyme : obligatoire avant toute insertion (RLS + storage)
+// ---------------------------------------------------------------------------
+async function ensureAnonymousSession(sb) {
+  const { data: sessionData, error: sessionError } = await sb.auth.getSession()
+  if (sessionError) {
+    console.error('Supabase auth.getSession :', sessionError)
+    throw new Error('Connexion au service impossible. Réessayez.')
+  }
+  if (sessionData?.session) return sessionData.session
+
+  const { data, error } = await sb.auth.signInAnonymously()
+  if (error) {
+    console.error('Supabase auth.signInAnonymously :', error)
+    throw new Error('Création de la session anonyme impossible. Vérifiez que les connexions anonymes sont activées dans Supabase.')
+  }
+  if (!data?.session) {
+    console.error('Supabase auth.signInAnonymously : aucune session retournée', data)
+    throw new Error('Création de la session anonyme impossible.')
+  }
+  return data.session
+}
+
+// ---------------------------------------------------------------------------
+// Photos : data URL (Formulaire) -> bucket wish-media -> chemins stockés
+// ---------------------------------------------------------------------------
+async function uploadPhotos(sb, userId, photos) {
+  const paths = []
+  for (let i = 0; i < (photos || []).length; i++) {
+    const src = photos[i]
+    if (!src) continue
+    if (!src.startsWith('data:')) {
+      paths.push(src)
+      continue
+    }
+    const blob = dataUrlToBlob(src)
+    const ext = blob.type === 'image/png' ? 'png' : 'jpg'
+    const path = `${userId}/${crypto.randomUUID()}-${i}.${ext}`
+    const { error } = await sb.storage.from(BUCKET).upload(path, blob, {
+      contentType: blob.type || 'image/jpeg',
+      upsert: false,
+    })
+    if (error) {
+      console.error('Supabase storage.upload :', error)
+      throw new Error('Envoi de la photo impossible. Réessayez.')
+    }
+    paths.push(path)
+  }
+  return paths
+}
+
+function publicPhotoUrls(sb, paths) {
+  return (paths || []).map(path => {
+    if (!path) return path
+    if (/^https?:\/\//i.test(path) || path.startsWith('data:') || path.startsWith('blob:')) return path
+    const { data } = sb.storage.from(BUCKET).getPublicUrl(path)
+    return data?.publicUrl || ''
+  }).filter(Boolean)
+}
+
+// ---------------------------------------------------------------------------
+// Enregistrement
+// ---------------------------------------------------------------------------
+async function saveWishLocal(wish) {
   const bytes = new TextEncoder().encode(JSON.stringify({ ...wish, photos: wish.photos || [] }))
   const encoded = bytesToBase64(bytes)
   if (encoded.length > LOCAL_LIMIT) throw new Error('too-large')
   return `${baseUrl()}#d=${encoded}`
 }
 
+export async function saveWish(wish) {
+  if (!isSupabaseConfigured) return saveWishLocal(wish)
+
+  const sb = getSupabase()
+  const session = await ensureAnonymousSession(sb)
+
+  const photo_paths = await uploadPhotos(sb, session.user?.id || 'anonyme', wish.photos)
+
+  const row = {
+    recipient: (wish.pour ?? wish.recipient ?? '').trim(),
+    message: (wish.texte ?? wish.message ?? '').trim(),
+    animation: wish.anim ?? wish.animation ?? 'neige',
+    prenom: (wish.prenom ?? '').trim(),
+    nom: (wish.nom ?? '').trim(),
+    postnom: (wish.postnom ?? '').trim(),
+    modele: wish.modele ?? 'nuit',
+    photo_paths,
+    open_at: wish.open_at ?? null,
+  }
+
+  const { data, error } = await sb.from('wishes').insert(row).select('share_token').single()
+  if (error) {
+    console.error('Supabase from("wishes").insert :', error)
+    throw new Error('Enregistrement du vœu impossible. Vérifiez votre connexion.')
+  }
+  if (!data?.share_token) {
+    console.error('Supabase from("wishes").insert : share_token absent de la réponse', data)
+    throw new Error('Enregistrement du vœu impossible (lien non généré).')
+  }
+
+  return `${baseUrl()}#v=${encodeURIComponent(data.share_token)}`
+}
+
+// ---------------------------------------------------------------------------
+// Lecture
+// ---------------------------------------------------------------------------
+function loadLocal(value) {
+  try {
+    return JSON.parse(new TextDecoder().decode(base64ToBytes(value)))
+  } catch (err) {
+    console.error('Lecture du lien local #d= impossible :', err)
+    throw new Error('Ce lien est introuvable ou incomplet.')
+  }
+}
+
 export async function loadWish() {
   const [type, value] = location.hash.slice(1).split(/=(.*)/s)
-  if (type === 'd' && value) {
-    return JSON.parse(new TextDecoder().decode(base64ToBytes(value)))
+  if (!type) return null
+
+  if (type === 'd' && value) return loadLocal(value)
+
+  if (type !== 'v' || !value) {
+    throw new Error('Ce lien est invalide ou incomplet.')
   }
-  // Les liens Supabase (#v=..., #s=..., #w=...) ne sont pas encore gérés ici
-  if (type) throw new Error('introuvable')
-  return null
+
+  if (!isSupabaseConfigured) {
+    throw new Error('Service de lecture non configuré (VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY).')
+  }
+
+  const sb = getSupabase()
+  const token = decodeURIComponent(value)
+
+  const { data, error } = await sb.rpc('get_wish', { p_token: token })
+  if (error) {
+    console.error('Supabase rpc("get_wish") :', error)
+    throw new Error('Connexion impossible. Vérifiez votre réseau puis réessayez.')
+  }
+  if (!data) {
+    console.warn('Supabase rpc("get_wish") : aucun vœu pour ce token', token)
+    throw new Error('Ce lien est invalide ou expiré.')
+  }
+
+  return {
+    ...data,
+    photo_paths: data.photo_paths || [],
+    photos: publicPhotoUrls(sb, data.photo_paths),
+  }
 }
 
 // Réduit la photo avant envoi (données mobiles)

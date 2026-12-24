@@ -152,8 +152,11 @@ export default function Form({ initial, onHome, music }) {
         ].forEach(([x, y], i) => setTimeout(() => burst('confettis', x, y), i * 170))
       }
     } catch (err) {
+      console.error('Création du vœu impossible :', err)
       if (err?.message === 'too-large') {
         shake('Photos trop lourdes pour un lien. Retirez-en une ou configurez Supabase.')
+      } else if (err?.message) {
+        shake(err.message)
       } else {
         shake('Envoi impossible. Vérifiez votre connexion.')
       }

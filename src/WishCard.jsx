@@ -24,7 +24,8 @@ export function WishCard({ wish, template = 'nuit', exportMode = false }) {
   const tpl = VALID.includes(template) ? template : 'nuit'
   const name = [wish.prenom, wish.nom, wish.postnom].filter(Boolean).join(' ')
   const photos = wish.photos || []
-  const text = wish.texte || ''
+  const text = wish.message ?? wish.texte ?? ''
+  const recipient = wish.recipient ?? wish.pour ?? ''
 
   return (
     <article className={`wishcard tpl-${tpl} ${exportMode ? 'export' : ''}`}>
@@ -34,7 +35,7 @@ export function WishCard({ wish, template = 'nuit', exportMode = false }) {
       <span className="wc-star s4" aria-hidden="true">✧</span>
       <div className="wc-inner">
         <p className="wc-kicker">Joyeux Noël · Bonne Année</p>
-        <h2 className="wc-title">{wish.pour ? `Pour ${wish.pour}` : 'Meilleurs vœux'}</h2>
+        <h2 className="wc-title">{recipient ? `Pour ${recipient}` : 'Meilleurs vœux'}</h2>
         <p className={`wc-text ${text.length > 160 ? 'long' : ''}`}>{text}</p>
         {photos.length > 0 && (
           <div className="wc-photos">
@@ -83,7 +84,7 @@ export default function CardStudio({ wish, template, onTemplateChange, reveal = 
     try {
       const node = nodeRef.current
       if (!node) throw new Error('no node')
-      const base = `voeu-${slug(wish.pour || wish.prenom || 'carte')}`
+      const base = `voeu-${slug(wish.recipient || wish.pour || wish.prenom || 'carte')}`
       if (kind === 'png') await exportPng(node, `${base}.png`)
       else await exportPdf(node, `${base}.pdf`)
     } catch {

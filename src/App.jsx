@@ -12,6 +12,17 @@ const EMPTY = { nom: '', postnom: '', prenom: '', pour: '', texte: '', anim: 'ne
 const reduced = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 const TEMPLATE_IDS = TEMPLATES.map(t => t.id)
 
+function formatOpenAt(value) {
+  if (!value) return ''
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return ''
+  try {
+    return date.toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
+  } catch {
+    return date.toISOString()
+  }
+}
+
 export default function App() {
   const [view, setView] = useState('home') // home | form | received
   const [received, setReceived] = useState(null)
@@ -25,6 +36,7 @@ export default function App() {
 
   useEffect(() => {
     let alive = true
+
     const sync = () => {
       loadWish()
         .then(w => {
@@ -37,13 +49,21 @@ export default function App() {
             setError('')
           } else {
             setReceived(null)
+            setStage('envelope')
+            setError('')
             setView(v => (v === 'received' ? 'home' : v))
           }
         })
-        .catch(() => {
-          if (alive) setError('Ce lien est introuvable ou incomplet.')
+        .catch(err => {
+          if (!alive) return
+          console.error('Chargement du vœu impossible :', err)
+          setReceived(null)
+          setStage('envelope')
+          setError(err?.message || 'Ce lien est introuvable ou incomplet.')
+          setView('home')
         })
     }
+
     sync()
     addEventListener('hashchange', sync)
     return () => {
@@ -85,12 +105,14 @@ export default function App() {
 
   function goHome() {
     history.replaceState(null, '', location.pathname)
+    setReceived(null)
+    setStage('envelope')
     setError('')
     setView('home')
   }
 
   function reply() {
-    setSeed({ ...EMPTY, pour: received?.prenom || '', modele: received?.modele || 'nuit' })
+    setSeed({ ...EMPTY, pour: received?.recipient || received?.prenom || '', modele: received?.modele || 'nuit' })
     history.replaceState(null, '', location.pathname)
     setReceived(null)
     setStage('envelope')
@@ -98,6 +120,8 @@ export default function App() {
     setError('')
     setView('form')
   }
+
+  const lockedDate = received?.locked ? formatOpenAt(received.open_at) : ''
 
   return (
     <>
@@ -109,14 +133,34 @@ export default function App() {
 
       {view === 'form' && <Form key={seed ? 'reply' : 'new'} initial={seed} onHome={goHome} music={music} />}
 
-      {view === 'received' && received && stage !== 'card' && (
+      {view === 'received' && received && received.locked && (
         <main className="received-page">
           <Effects type="neige" />
+          <section className="gate">
+            <div className="panel">
+              <h1 className="form-title">Vœu programmé</h1>
+              <p className="form-sub">
+                {received.recipient ? `Le vœu pour ${received.recipient} ` : 'Ce vœu '}
+                ne s’ouvrira que le {lockedDate || 'jour prévu'}. Revenez à ce moment-là !
+              </p>
+              <div className="btn-row">
+                <button type="button" className="btn btn-ghost" onClick={goHome}>
+                  ← Accueil
+                </button>
+              </div>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {view === 'received' && received && !received.locked && stage !== 'card' && (
+        <main className="received-page">
+          <Effects type={received.animation || 'neige'} />
           <section className="gate">
             <Envelope
               variant="recipient"
               kicker="Vous avez reçu un vœu"
-              label={`Pour ${received.pour || 'toi'}`}
+              label={`Pour ${received.recipient || 'toi'}`}
               hint="Tirez le nœud ou touchez-le pour ouvrir"
               open={stage !== 'envelope'}
               onOpen={openReceived}
@@ -125,14 +169,14 @@ export default function App() {
         </main>
       )}
 
-      {view === 'received' && received && stage === 'card' && (
+      {view === 'received' && received && !received.locked && stage === 'card' && (
         <main className="received-page">
-          <Effects type={received.anim} />
+          <Effects type={received.animation || 'neige'} />
           <section className="received-card">
             <p className="from">
               Un vœu de{' '}
               <strong>
-                {received.prenom} {received.nom}
+                {received.prenom} {received.nom} {received.postnom}
               </strong>
             </p>
             <CardStudio wish={received} template={tpl} onTemplateChange={setTpl} reveal />
